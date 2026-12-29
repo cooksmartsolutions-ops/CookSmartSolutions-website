@@ -46,6 +46,7 @@
                 if (!entry.isIntersecting) return;
                 const el = entry.target;
                 const target = parseFloat(el.dataset.count);
+                const decimals = (el.dataset.count.split('.')[1] || '').length;
                 const suffix = el.dataset.suffix || '';
                 const duration = 1400;
                 const start = performance.now();
@@ -53,7 +54,7 @@
                     const p = Math.min((now - start) / duration, 1);
                     const eased = 1 - Math.pow(1 - p, 3);
                     const val = target * eased;
-                    el.textContent = (target % 1 === 0 ? Math.round(val) : val.toFixed(1)) + suffix;
+                    el.textContent = (decimals > 0 ? val.toFixed(decimals) : Math.round(val)) + suffix;
                     if (p < 1) requestAnimationFrame(step);
                 };
                 requestAnimationFrame(step);
@@ -61,5 +62,46 @@
             });
         }, { threshold: 0.4 });
         counters.forEach(c => countIO.observe(c));
+    }
+
+    // ——— Optional live Google Reviews sync (via /api/reviews) ———
+    const reviewsGrid = document.querySelector('[data-reviews-grid]');
+    if (reviewsGrid) {
+        const escapeHtml = (str) => String(str).replace(/[&<>"']/g, (c) => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+        ));
+
+        fetch('/api/reviews', { headers: { Accept: 'application/json' } })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (!data || !data.configured || !Array.isArray(data.reviews) || data.reviews.length === 0) {
+                    return;
+                }
+
+                reviewsGrid.innerHTML = data.reviews.map((rev) => {
+                    const starsCount = Math.max(1, Math.min(5, Math.round(Number(rev.rating) || 5)));
+                    const stars = '★'.repeat(starsCount) + '☆'.repeat(5 - starsCount);
+                    const text = rev.text
+                        ? `<p class="testimonial-text">"${escapeHtml(rev.text)}"</p>`
+                        : `<p class="testimonial-text">Left a ${starsCount}-star rating on Google.</p>`;
+                    return `
+                        <div class="testimonial-card reveal visible">
+                            <div class="testimonial-stars" aria-label="${starsCount} out of 5 stars">${stars}</div>
+                            ${text}
+                            <p class="testimonial-author-name">${escapeHtml(rev.author || 'Google Reviewer')}</p>
+                            <p class="testimonial-author-meta">Google Review · ${escapeHtml(rev.relativeTime || 'Verified Client')}</p>
+                        </div>
+                    `;
+                }).join('');
+
+                const summaryEl = document.querySelector('[data-review-summary]');
+                if (summaryEl && typeof data.rating === 'number' && typeof data.reviewCount === 'number') {
+                    const label = data.reviewCount === 1 ? 'review' : 'reviews';
+                    summaryEl.textContent = `Real reviews from real clients — rated ${data.rating.toFixed(1)} stars on Google (${data.reviewCount} ${label}).`;
+                }
+            })
+            .catch(() => {
+                // Silently keep static built-in reviews on offline/local preview.
+            });
     }
 })();

@@ -146,11 +146,10 @@
     <script>
         const formLoadTime = Date.now();
 
-        // ——— Flatpickr (weekends only) ———
+        // ——— Flatpickr (all dates from today onward) ———
         flatpickr("#appointmentDate", {
             minDate: "today",
             dateFormat: "Y-m-d",
-            disable: [ function(d) { const g = d.getDay(); return g >= 1 && g <= 5; } ],
             locale: { firstDayOfWeek: 1 }
         });
 
